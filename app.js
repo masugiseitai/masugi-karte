@@ -405,10 +405,12 @@ function viewCustomer(id) {
 
 // ===== 売上 =====
 let SM = today().slice(0, 7);
+// のべ＝同じ人・同じ日は1回と数える（COCKPITと同じ）
+function nobeOf(vs) { return new Set(vs.map(v => v.date + '|' + v.customerId)).size; }
 function monthStats(ym) {
   const vs = Store.all('visits').filter(v => v.date.startsWith(ym));
   const sales = vs.reduce((s, v) => s + salesOfVisit(v), 0);
-  const nobe = vs.length;
+  const nobe = nobeOf(vs);
   const people = new Set(vs.map(v => v.customerId)).size;
   const newc = Store.all('customers').filter(c => firstVisitDate(c.id).startsWith(ym)).length;
   return { ym, vs, sales, nobe, people, newc, unit: nobe ? sales / nobe : 0 };

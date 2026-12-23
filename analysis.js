@@ -191,7 +191,7 @@ function aRepeat() {
 function aLtv() {
   const vs = Store.all('visits').filter(v => inRange(v.date, AP.from, AP.to));
   const per = {}; vs.forEach(v => { const p = per[v.customerId] = per[v.customerId] || { sales: 0, n: 0, last: '' }; p.sales += salesOfVisit(v); p.n++; if (v.date > p.last) p.last = v.date; });
-  const ids = Object.keys(per), total = ids.reduce((s, i) => s + per[i].sales, 0), nobe = vs.length;
+  const ids = Object.keys(per), total = ids.reduce((s, i) => s + per[i].sales, 0), nobe = nobeOf(vs);
   const ltvOf = list => list.length ? list.reduce((s, i) => s + per[i].sales, 0) / list.length : 0;
   const by = key => { const g = {}; ids.forEach(i => { const k = Store.get('customers', i)?.[key] || '（未設定）'; (g[k] = g[k] || []).push(i); }); return Object.entries(g).sort((a, b) => ltvOf(b[1]) - ltvOf(a[1])); };
   const gender = g => ids.filter(i => Store.get('customers', i)?.gender === g);
