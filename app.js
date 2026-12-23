@@ -82,7 +82,7 @@ function memoFrom(num, noSeitai) {
 }
 
 // ===== 画面切り替え =====
-const routes = { visit: viewVisit, bulk: viewBulk, customers: viewCustomers, customer: viewCustomer, sales: viewSales, visits: viewVisits, newcustomer: viewNewCustomer, master: viewMaster, a: viewAnalysis, expenses: viewExpenses, goal: viewGoal, import: viewImport, kprint: viewKartePrint, codes: viewCodes };
+const routes = { visit: viewVisit, bulk: viewBulk, customers: viewCustomers, customer: viewCustomer, sales: viewSales, visits: viewVisits, newcustomer: viewNewCustomer, master: viewMaster, a: viewAnalysis, expenses: viewExpenses, goal: viewGoal, import: viewImport, kprint: viewKartePrint, codes: viewCodes, password: viewPassword };
 function router() {
   if (document.body.classList.contains('login') || !Store.all('menus').length) return;
   const [name, arg] = location.hash.replace(/^#\//, '').split('/');
@@ -577,23 +577,64 @@ function viewMaster(coll) {
 // ===== 起動・ログイン =====
 function showLogin(msg, ok) {
   document.body.classList.add('login');
-  $('#view').innerHTML = `<div class="loginbox card"><h2>ますぎカルテ ログイン</h2>
-    <p class="muted">登録してあるメールアドレスに、ログイン用のリンクを送ります。メールのリンクを押すと、この画面が開いてログインできます（パスワードは使いません）。</p>
-    <label>メールアドレス</label><input id="l_email" type="email" autocomplete="username" value="${esc(localStorage.getItem('karte_email') || '')}">
-    <p class="${ok ? 'up' : 'down'}">${esc(msg || '')}</p><button class="primary big" id="l_go">ログイン用のメールを送る</button></div>`;
-  const go = async () => {
-    const email = $('#l_email').value.trim(); if (!email) return;
-    $('#l_go').disabled = true; $('#l_go').textContent = '送信中…';
+  $('#view').innerHTML = `<form class="loginbox card" id="l_form"><h2>ますぎカルテ ログイン</h2>
+    <label for="l_email">メールアドレス</label><input id="l_email" name="username" type="email" autocomplete="username" required value="${esc(localStorage.getItem('karte_email') || '')}">
+    <label for="l_pw">パスワード</label><input id="l_pw" name="password" type="password" autocomplete="current-password" required>
+    <label class="check"><input type="checkbox" id="l_show"> パスワードを表示する</label>
+    <p class="${ok ? 'up' : 'down'}" role="status">${esc(msg || '')}</p><button type="submit" class="primary big" id="l_go">ログイン</button>
+    <p class="muted loginalt">パスワードをまだ決めていない時・忘れた時<br><button type="button" class="chip" id="l_mail">ログイン用のメールを送る</button></p></form>`;
+  $('#l_show').onchange = e => { $('#l_pw').type = e.target.checked ? 'text' : 'password'; };
+  $('#l_form').onsubmit = async e => {
+    e.preventDefault();
+    const email = $('#l_email').value.trim(), pw = $('#l_pw').value; if (!email || !pw) return;
+    $('#l_go').disabled = true; $('#l_go').textContent = 'ログイン中…';
+    try { await Store.signIn(email, pw); }
+    catch (err) {
+      const m = (err.code || '') + ' ' + (err.message || '');
+      return showLogin(/invalid.*credentials/i.test(m) ? 'メールアドレスかパスワードが違います。' : /rate|too many/i.test(m) ? '続けて間違えたため、少し待ってからもう一度押してください。' : 'ログインできませんでした。ネットにつながっているか確かめてください。');
+    }
+    location.reload(); // 画面を開き直すと、端末が「パスワードを保存しますか」と聞いてくれる
+  };
+  $('#l_mail').onclick = async () => {
+    const email = $('#l_email').value.trim(); if (!email) return showLogin('先にメールアドレスを入れてください。');
+    $('#l_mail').disabled = true; $('#l_mail').textContent = '送信中…';
     try { await Store.sendLink(email); showLogin('メールを送りました。届いたメールの「Log In」を押してください（迷惑メールに入ることがあります）。', true); }
     catch (e) { console.error(e); showLogin(/rate|seconds/i.test(e.message || '') ? '送信が続いたため少し待つ必要があります。1分ほどしてからもう一度押してください。' : '送れませんでした。登録してあるメールアドレスか確かめてください。'); }
   };
-  $('#l_go').onclick = go; $('#l_email').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+const PW_MIN = 12;
+function viewPassword() {
+  if (!Store.cloud) { location.hash = '#/sales'; return; }
+  $('#view').innerHTML = `<form class="loginbox card" id="p_form"><h2>パスワードを決める</h2>
+    <p class="muted">次からは、メールを待たずにこのパスワードでログインできます。${PW_MIN}文字以上で、ほかのサイトと同じものは使わないでください。欄を押すと、端末が安全なパスワードを提案してくれます。</p>
+    <p class="muted">決めると、ほかの端末はログアウトになることがあります。その時は新しいパスワードで入り直してください。</p>
+    <label for="p_email">メールアドレス</label><input id="p_email" name="username" type="email" autocomplete="username" readonly value="${esc(localStorage.getItem('karte_email') || '')}">
+    <label for="p_1">新しいパスワード</label><input id="p_1" name="new-password" type="password" autocomplete="new-password" minlength="${PW_MIN}" required>
+    <label for="p_2">もう一度</label><input id="p_2" name="confirm-password" type="password" autocomplete="new-password" required>
+    <label class="check"><input type="checkbox" id="p_show"> パスワードを表示する</label>
+    <p class="down" id="p_msg" role="status"></p><button type="submit" class="primary big" id="p_go">このパスワードにする</button></form>`;
+  Store.user().then(u => { if (u && $('#p_email')) $('#p_email').value = u.email; }).catch(() => { });
+  $('#p_show').onchange = e => { $('#p_1').type = $('#p_2').type = e.target.checked ? 'text' : 'password'; };
+  $('#p_form').onsubmit = async e => {
+    e.preventDefault();
+    const pw = $('#p_1').value, say = t => { $('#p_msg').textContent = t; };
+    if (pw.length < PW_MIN) return say(PW_MIN + '文字以上にしてください。');
+    if (pw !== $('#p_2').value) return say('2つのパスワードが違います。もう一度入れてください。');
+    const b = $('#p_go'); b.disabled = true; b.textContent = '保存中…'; say('');
+    try { await Store.setPassword(pw); }
+    catch (err) {
+      b.disabled = false; b.textContent = 'このパスワードにする';
+      const m = (err.code || '') + ' ' + (err.message || '');
+      return say(/same_password|different from the old/i.test(m) ? '今と同じパスワードです。別のものにしてください。' : /weak/i.test(m) ? '見破られやすいパスワードです。もっと長く、複雑なものにしてください。' : /reauth/i.test(m) ? '一度ログアウトして、メールでログインし直してから決めてください。' : '保存できませんでした。ネットにつながっているか確かめて、もう一度押してください。');
+    }
+    toast('パスワードを決めました。次からはこのパスワードで入れます'); location.hash = '#/sales';
+  };
 }
 function afterLogin() {
   document.body.classList.remove('login');
   if (Store.cloud) {
     $('#modeNote').textContent = 'ネット保存（自動で保存されます）'; document.title = 'ますぎカルテ'; document.querySelector('.logo small')?.remove();
-    $('#logout').hidden = false; $('#logout').onclick = () => Store.logout();
+    $('#logout').hidden = false; $('#pwLink').hidden = false; $('#logout').onclick = () => Store.logout();
     window.addEventListener('beforeunload', e => { if (Store.pending()) { e.preventDefault(); e.returnValue = ''; } });
     window.addEventListener('karte:changed', () => { const r = location.hash.split('/')[1]; if (['sales', 'visits', 'customers', 'a', 'goal'].includes(r)) router(); });
   }

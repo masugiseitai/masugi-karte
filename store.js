@@ -87,12 +87,20 @@ const Store = (() => {
       if (!data.session) return false;
       await loadCloud(); return true;
     },
-    // パスワードなし：メールに届くリンクを押すとログインできる（登録済みの人だけ）
+    // 予備（パスワードを忘れた時など）：メールに届くリンクを押すとログインできる（登録済みの人だけ）
     async sendLink(email) {
       const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
       if (error) throw error; localStorage.setItem('karte_email', email);
     },
-    async logout() { if (queue.length) await flush(); await sb.auth.signOut(); location.reload(); },
+    // いつものログイン：メールアドレス＋パスワード（端末に覚えさせて指紋・顔で自動入力）
+    async signIn(email, password) {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error; localStorage.setItem('karte_email', email);
+    },
+    // パスワードを決める・変える（ログイン中の人だけ）
+    async setPassword(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw error; },
+    // この端末だけログアウト（ほかの端末はそのまま）
+    async logout() { if (queue.length) await flush(); await sb.auth.signOut({ scope: 'local' }); location.reload(); },
     user: async () => cloud ? (await sb.auth.getUser()).data.user : null,
     all(coll) { return (db && db[coll]) || []; },
     get(coll, id) { return this.all(coll).find(x => x.id === id); },
